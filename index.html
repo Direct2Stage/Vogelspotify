@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Nederlandse Vogelspotter</title>
+    <style>
+        /* =========================================================================
+           1. RESET & BASISOPMAAK (100% zelfstandig, mobielvriendelijk 100dvh)
+           ========================================================================= */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #0284c7;
+            color: #0f172a;
+        }
+
+        #game-app {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* =========================================================================
+           2. LANDSCHAP & OMGEVINGSANIMATIES
+           ========================================================================= */
+        #landscape-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+
+        @keyframes driftCloud {
+            0% { transform: translateX(-35px); }
+            50% { transform: translateX(35px); }
+            100% { transform: translateX(-35px); }
+        }
+        @keyframes swayReed {
+            0%, 100% { transform: rotate(-3deg); }
+            50% { transform: rotate(4deg); }
+        }
+        @keyframes spinMill {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .cloud-1 { animation: driftCloud 28s ease-in-out infinite; }
+        .cloud-2 { animation: driftCloud 36s ease-in-out infinite reverse; }
+        .reed-sway { transform-origin: bottom center; animation: swayReed 3.6s ease-in-out infinite; }
+        .mill-sails { transform-origin: 16px 15px; animation: spinMill 24s linear infinite; }
+
+        /* =========================================================================
+           3. VOGEL-LAAG, AANVLIEGEN, LANDING & 3.0s TIMER
+           ========================================================================= */
+        #bird-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #active-bird-btn {
+            position: absolute;
+            width: 96px;
+            height: 96px;
+            margin-left: -48px;
+            margin-top: -64px;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+            z-index: 15;
+            transition: transform 0.08s ease;
+        }
+
+        #active-bird-btn:active {
+            transform: scale(0.92);
+        }
+
+        @keyframes wingFlap {
+            0%, 100% { transform: scaleY(1) rotate(0deg); }
+            50% { transform: scaleY(-0.52) rotate(-14deg); }
+        }
+        .is-flying .bird-wing {
+            transform-box: fill-box;
+            transform-origin: 45% 25%;
+            animation: wingFlap 0.15s ease-in-out infinite;
+        }
+
+        .timer-ring-svg {
+            position: absolute;
+            inset: -4px;
+            width: 104px;
+            height: 104px;
+            transform: rotate(-90deg);
+            pointer-events: none;
+        }
+
+        .timer-badge {
+            position: absolute;
+            top: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0f172a;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1.5px solid #ffffff;
+            white-space: nowrap;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        }
+
+        /* =========================================================================
+           4. HUD & STATUSBARS (Met veilige mobiele marges)
+           ========================================================================= */
+        #hud-bar {
+            position: relative;
+            z-index: 25;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: calc(env(safe-area-inset-top, 8px) + 8px) 12px 8px 12px;
+            pointer-events: none;
+        }
+
+        .hud-pill {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(15, 23, 42, 0.12);
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #0f172a;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            pointer-events: auto;
+        }
+
+        .sound-btn {
+            cursor: pointer;
+            border: 1px solid rgba(15, 23, 42, 0.15);
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 999px;
+            padding: 6px 10px;
+            font-size: 14px;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+            pointer-events: auto;
+        }
+
+        #bottom-bar {
+            position: absolute;
+            bottom: calc(env(safe-area-inset-bottom, 8px) + 10px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 25;
+            background: rgba(15, 23, 42, 0.85);
+            color: #f8fafc;
+            padding: 8px 16px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            max-width: 92vw;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+            pointer-events: none;
+        }
+
+        #toast-msg {
+            position: absolute;
+            top: calc(env(safe-area-inset-top, 8px) + 56px);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 30;
+            background: #dc2626;
+            color: #ffffff;
+            padding: 8px 16px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            white-space: nowrap;
+            max-width: 92vw;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 6px 16px rgba(220, 38, 38, 0.35);
+        }
+
+        /* =========================================================================
+           5. POP-UP MODALS (Compact & gegarandeerd binnen mobiele viewport)
+           ========================================================================= */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background: rgba(15, 23, 42, 0.62);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: calc(env(safe-area-inset-top, 8px) + 8px) 12px calc(env(safe-area-inset-bottom, 8px) + 8px) 12px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 420px;
+            max-height: 100%;
+            overflow-y: auto;
+            background: #ffffff;
+            border-radius: 22px;
+            padding: 16px 14px;
+            box-shadow: 0 20px 45px rgba(15, 23, 42, 0.38);
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            text-align: center;
+        }
+
+        .title-xl {
+            font-size: 21px;
+            font-weight: 800;
+            color: #064e3b;
+            margin-bottom: 6px;
+            line-height: 1.2;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            color: #475569;
+            line-height: 1.4;
+            margin-bottom: 12px;
+        }
+
+        .rules-box {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 16px;
+            padding: 11px 12px;
+            text-align: left;
+            font-size: 12.5px;
+            color: #1e293b;
+            margin-bottom: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            line-height: 1.35;
+        }
+
+        .primary-btn {
+            width: 100%;
+            padding: 13px 16px;
+            border: none;
+            border-radius: 15px;
+            background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(5, 150, 105, 0.32);
+            transition: transform 0.1s ease;
+        }
+
+        .primary-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* Quiz-venster */
+        .bird-portrait-box {
+            width: 164px;
+            height: 134px;
+            margin: 0 auto 8px auto;
+            background: linear-gradient(180deg, #e0f2fe 0%, #dcfce7 100%);
+            border-radius: 18px;
+            border: 2px solid #bae6fd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px;
+        }
+
+        .hint-pill {
+            font-size: 12px;
+            color: #334155;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 7px 10px;
+            margin-bottom: 10px;
+            line-height: 1.35;
+        }
+
+        /* Antwoordknoppen met 600ms anti-per-ongeluk-klikken vergrendeling */
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+
+        .options-grid.options-locked {
+            opacity: 0.38;
+            pointer-events: none;
+            transform: translateY(4px);
+        }
+
+        .option-btn {
+            padding: 12px 8px;
+            border-radius: 14px;
+            border: 2px solid #e2e8f0;
+            background: #ffffff;
+            color: #0f172a;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            line-height: 1.25;
+            min-height: 46px;
+        }
+
+        .option-btn:hover:not(:disabled) {
+            border-color: #10b981;
+            background: #ecfdf5;
+        }
+
+        .option-btn.correct {
+            background: #10b981 !important;
+            border-color: #059669 !important;
+            color: #ffffff !important;
+        }
+
+        .option-btn.wrong {
+            background: #ef4444 !important;
+            border-color: #dc2626 !important;
+            color: #ffffff !important;
+        }
+
+        .feedback-box {
+            background: #f1f5f9;
+            border-radius: 14px;
+            padding: 9px 11px;
+            margin-bottom: 10px;
+            font-size: 12.5px;
+            text-align: left;
+            line-height: 1.4;
+        }
+
+        /* Eindscore statistieken & overzicht */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .stat-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 8px 4px;
+        }
+
+        .stat-val {
+            font-size: 17px;
+            font-weight: 800;
+            color: #059669;
+        }
+
+        .stat-lbl {
+            font-size: 11px;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        .history-list {
+            max-height: 175px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 12px;
+            text-align: left;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .history-item.ok {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+        }
+
+        .history-item.bad {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-app">
+        <!-- =====================================================================
+             GROOT NEDERLANDS NATUURLANDSCHAP (100% INLINE SVG)
+             ===================================================================== -->
+        <svg id="landscape-svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#0284c7"/>
+                    <stop offset="48%" stop-color="#7dd3fc"/>
+                    <stop offset="100%" stop-color="#e0f2fe"/>
+                </linearGradient>
+                <linearGradient id="farHillGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#86efac"/>
+                    <stop offset="100%" stop-color="#4ade80"/>
+                </linearGradient>
+                <linearGradient id="midMeadowGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#4ade80"/>
+                    <stop offset="100%" stop-color="#16a34a"/>
+                </linearGradient>
+                <linearGradient id="frontGrassGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#22c55e"/>
+                    <stop offset="100%" stop-color="#14532d"/>
+                </linearGradient>
+                <linearGradient id="waterGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#38bdf8"/>
+                    <stop offset="50%" stop-color="#0284c7"/>
+                    <stop offset="100%" stop-color="#0369a1"/>
+                </linearGradient>
+            </defs>
+
+            <!-- Hemelsblauwe lucht & zon -->
+            <rect width="1000" height="1000" fill="url(#skyGrad)"/>
+            <circle cx="805" cy="140" r="52" fill="#fef08a" opacity="0.92"/>
+            <circle cx="805" cy="140" r="78" fill="#fef08a" opacity="0.28"/>
+
+            <!-- Langzaam bewegende wolken -->
+            <g class="cloud-1" fill="#ffffff" opacity="0.9">
+                <ellipse cx="220" cy="135" rx="68" ry="26"/>
+                <ellipse cx="265" cy="125" rx="52" ry="30"/>
+                <ellipse cx="180" cy="142" rx="44" ry="20"/>
+            </g>
+            <g class="cloud-2" fill="#ffffff" opacity="0.84">
+                <ellipse cx="605" cy="190" rx="74" ry="24"/>
+                <ellipse cx="650" cy="178" rx="48" ry="28"/>
+                <ellipse cx="560" cy="196" rx="46" ry="20"/>
+            </g>
+
+            <!-- Verre heuvels & horizon -->
+            <path d="M0,450 Q260,375 520,435 T1000,410 L1000,650 L0,650 Z" fill="url(#farHillGrad)"/>
+
+            <!-- Hollandse molen op de horizon -->
+            <g transform="translate(730, 366)">
+                <polygon points="10,48 22,48 19,14 13,14" fill="#78350f"/>
+                <circle cx="16" cy="15" r="3" fill="#fef3c7"/>
+                <g class="mill-sails">
+                    <line x1="2" y1="2" x2="30" y2="28" stroke="#451a03" stroke-width="2.2"/>
+                    <line x1="30" y1="2" x2="2" y2="28" stroke="#451a03" stroke-width="2.2"/>
+                </g>
+            </g>
+
+            <!-- Groene polderweide -->
+            <path d="M0,515 Q340,475 680,520 T1000,505 L1000,820 L0,820 Z" fill="url(#midMeadowGrad)"/>
+
+            <!-- Natuurplas / Meertje -->
+            <ellipse cx="605" cy="665" rx="228" ry="70" fill="#a16207" opacity="0.45"/>
+            <ellipse cx="605" cy="662" rx="214" ry="62" fill="url(#waterGrad)"/>
+            <path d="M505,650 Q545,645 580,650" stroke="#bae6fd" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <path d="M615,674 Q655,669 690,674" stroke="#bae6fd" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+
+            <!-- Linker grote eikenboom met stevige zittakken -->
+            <g>
+                <path d="M165,710 Q180,540 175,390 L212,390 Q208,540 228,710 Z" fill="#5c3a21"/>
+                <path d="M202,475 Q275,455 348,442" stroke="#5c3a21" stroke-width="14" fill="none" stroke-linecap="round"/>
+                <path d="M206,545 Q265,535 322,528" stroke="#5c3a21" stroke-width="11" fill="none" stroke-linecap="round"/>
+                <circle cx="170" cy="340" r="95" fill="#15803d"/>
+                <circle cx="245" cy="355" r="78" fill="#166534"/>
+                <circle cx="120" cy="375" r="72" fill="#16a34a"/>
+                <circle cx="195" cy="285" r="74" fill="#22c55e"/>
+            </g>
+
+            <!-- Rechter berkenboom met zittak -->
+            <g>
+                <path d="M815,695 Q800,545 812,415 L836,415 Q826,545 846,695 Z" fill="#e2e8f0"/>
+                <path d="M817,480 L832,480 M814,545 L831,545 M818,610 L836,610" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+                <path d="M808,495 Q745,485 692,476" stroke="#94a3b8" stroke-width="10" fill="none" stroke-linecap="round"/>
+                <circle cx="825" cy="365" r="82" fill="#16a34a"/>
+                <circle cx="770" cy="390" r="62" fill="#22c55e"/>
+                <circle cx="875" cy="395" r="64" fill="#15803d"/>
+            </g>
+
+            <!-- Grassige oever op de voorgrond -->
+            <path d="M0,735 Q320,705 640,745 T1000,725 L1000,1000 L0,1000 Z" fill="url(#frontGrassGrad)"/>
+
+            <!-- Houten weidepaaltjes -->
+            <g>
+                <rect x="368" y="655" width="22" height="92" rx="4" fill="#78350f"/>
+                <rect x="365" y="652" width="28" height="8" rx="3" fill="#92400e"/>
+                <rect x="748" y="715" width="24" height="98" rx="4" fill="#78350f"/>
+                <rect x="745" y="712" width="30" height="8" rx="3" fill="#92400e"/>
+            </g>
+
+            <!-- Oeverstenen & keien -->
+            <g>
+                <ellipse cx="465" cy="722" rx="44" ry="20" fill="#64748b"/>
+                <ellipse cx="462" cy="718" rx="38" ry="15" fill="#94a3b8"/>
+                <ellipse cx="645" cy="788" rx="48" ry="21" fill="#475569"/>
+                <ellipse cx="642" cy="784" rx="40" ry="15" fill="#cbd5e1"/>
+            </g>
+
+            <!-- Struik linksonder -->
+            <g>
+                <circle cx="235" cy="785" r="46" fill="#15803d"/>
+                <circle cx="275" cy="795" r="38" fill="#16a34a"/>
+                <circle cx="200" cy="800" r="35" fill="#14532d"/>
+            </g>
+
+            <!-- Rietkraag langs de waterkant (favoriete plek van o.a. de Roerdomp) -->
+            <g class="reed-sway" stroke="#65a30d" stroke-width="4" stroke-linecap="round">
+                <line x1="405" y1="688" x2="396" y2="612"/>
+                <line x1="416" y1="688" x2="414" y2="604"/>
+                <line x1="427" y1="690" x2="430" y2="606"/>
+                <line x1="438" y1="686" x2="446" y2="618"/>
+                <ellipse cx="414" cy="612" rx="4.5" ry="13" fill="#78350f" stroke="none"/>
+                <ellipse cx="430" cy="614" rx="4.5" ry="13" fill="#78350f" stroke="none"/>
+            </g>
+            <g class="reed-sway" stroke="#65a30d" stroke-width="4" stroke-linecap="round">
+                <line x1="782" y1="672" x2="774" y2="598"/>
+                <line x1="793" y1="674" x2="795" y2="592"/>
+                <line x1="804" y1="672" x2="812" y2="602"/>
+                <ellipse cx="795" cy="600" rx="4.5" ry="13" fill="#78350f" stroke="none"/>
+            </g>
+        </svg>
+
+        <!-- Bovenste HUD-balk -->
+        <div id="hud-bar" class="hidden">
+            <div class="hud-pill">
+                <span>🔭</span>
+                <span>Vogel <strong id="hud-progress">0</strong>/10</span>
+            </div>
+            <div class="hud-pill">
+                <span>🏆</span>
+                <span>Score: <strong id="hud-score">0</strong></span>
+            </div>
+            <button id="btn-sound" class="sound-btn" type="button" onclick="toggleSound()" aria-label="Geluid aan of uit">🔊</button>
+        </div>
+
+        <!-- Melding bij wegvliegen -->
+        <div id="toast-msg" class="hidden">Te laat! De vogel is weggevlogen 🕊️</div>
+
+        <!-- Laag waarin vogels binnenvliegen en landen -->
+        <div id="bird-layer"></div>
+
+        <!-- Onderste statusbalk -->
+        <div id="bottom-bar" class="hidden">Speur de bomen, stenen, rietkraag & het meer af...</div>
+
+        <!-- 1. STARTSCHERM -->
+        <div id="start-modal" class="modal-overlay">
+            <div class="modal-card">
+                <div style="font-size: 40px; margin-bottom: 4px;">🔭🦉🦆</div>
+                <h1 class="title-xl">Nederlandse Vogelspotter</h1>
+                <p class="subtitle">Kijk uit over het Nederlandse polderlandschap en herken de <strong>50 meest voorkomende vogels</strong> van Nederland!</p>
+                <div class="rules-box">
+                    <div>🦅 <strong>1. Aanvliegen & landen:</strong> Er komt een vogel aangevlogen en strijkt neer op een tak, paaltje, steen, in het riet of op het meer.</div>
+                    <div>⏱️ <strong>2. Binnen 3,0 seconden tikken:</strong> Tik snel op de vogel zodra hij landt voordat de 3,0s ring afloopt!</div>
+                    <div>🧠 <strong>3. Raad de vogelsoort:</strong> Kies uit 4 Nederlandse vogels. Na 10 gevangen vogels zie je jouw eindscore.</div>
+                </div>
+                <button type="button" class="primary-btn" onclick="startGame()">Start met Vogelspotten 🔭</button>
+            </div>
+        </div>
+
+        <!-- 2. MEERKEUZEVRAAG MODAL -->
+        <div id="quiz-modal" class="modal-overlay hidden">
+            <div class="modal-card">
+                <div style="font-size: 11.5px; font-weight: 800; color: #059669; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">
+                    Vogel gespot in <span id="quiz-react-time">0.00</span>s!
+                </div>
+                <h2 class="title-xl" style="font-size: 18.5px;">Welke Nederlandse vogel is dit?</h2>
+                <div id="quiz-bird-preview" class="bird-portrait-box"></div>
+                <div id="quiz-bird-hint" class="hint-pill"></div>
+                <div id="quiz-options" class="options-grid"></div>
+                <div id="quiz-feedback" class="feedback-box hidden">
+                    <div id="feedback-title" style="font-weight: 800; margin-bottom: 3px;"></div>
+                    <div id="feedback-fact" style="color: #334155;"></div>
+                </div>
+                <button id="btn-next-round" type="button" class="primary-btn hidden" onclick="nextRound()">Volgende vogel →</button>
+            </div>
+        </div>
+
+        <!-- 3. EINDSCORE MODAL -->
+        <div id="end-modal" class="modal-overlay hidden">
+            <div class="modal-card">
+                <div style="font-size: 36px; margin-bottom: 4px;">🏅</div>
+                <h2 class="title-xl" id="end-rank-title">Eindscore</h2>
+                <p class="subtitle" id="end-rank-desc">Mooi gespeurd in het natuurgebied!</p>
+                <div class="stats-row">
+                    <div class="stat-card">
+                        <div class="stat-val" id="end-score-val">0/10</div>
+                        <div class="stat-lbl">Goed geraden</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-val" id="end-avg-time">0.0s</div>
+                        <div class="stat-lbl">Gem. reactie</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-val" id="end-missed-val">0</div>
+                        <div class="stat-lbl">Weggevlogen</div>
+                    </div>
+                </div>
+                <div id="end-history-list" class="history-list"></div>
+                <button type="button" class="primary-btn" onclick="startGame()">Opnieuw spelen 🔄</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. VEILIGE GELUIDSENGINE (Web Audio API zonder externe audio-URL's)
+           ========================================================================= */
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (Ctx) audioCtx = new Ctx();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('btn-sound').textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) initAudio();
+        }
+
+        function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.07) {
+            if (!soundEnabled || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freqStart, now);
+                osc.frequency.exponentialRampToValueAtTime(freqEnd, now + duration);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            } catch (e) {}
+        }
+
+        function playBirdCall(anatomy) {
+            if (anatomy === 'owl') {
+                playTone(380, 310, 0.28, 'sine', 0.08);
+            } else if (anatomy === 'raptor') {
+                playTone(2100, 1400, 0.24, 'sawtooth', 0.05);
+            } else if (anatomy === 'heron') {
+                playTone(460, 340, 0.22, 'triangle', 0.07);
+            } else {
+                playTone(1850, 2650, 0.11, 'sine', 0.06);
+                setTimeout(() => playTone(2250, 1700, 0.13, 'sine', 0.06), 120);
+            }
+        }
+
+        function playSuccess() {
+            playTone(523, 659, 0.13, 'triangle', 0.09);
+            setTimeout(() => playTone(659, 784, 0.19, 'triangle', 0.09), 115);
+        }
+
+        function playError() {
+            playTone(290, 200, 0.22, 'sawtooth', 0.06);
+        }
+
+        /* =========================================================================
+           2. DATABASE VAN DE 50 MEEST VOORKOMENDE VOGELS IN NEDERLAND
+              Ingedeeld in eigen anatomische groepen:
+              - 'owl'       : Uilen (Bosuil, Kerkuil, Ransuil, Steenuil)
+              - 'heron'     : Reigers, Roerdomp & Lepelaar
+              - 'raptor'    : Roofvogels (Buizerd, Torenvalk, Sperwer, Havik, Rode wouw, Bruine kiekendief, Zeearend)
+              - 'waterfowl' : Zwemmende watervogels (Wilde eend, Meerkoet, Waterhoen, Fuut, Kuifeend, Bergeend, Knobbelzwaan, Nijlgans, Grauwe gans, Canadese gans)
+              - 'wader'     : Steltlopers & meeuwen (Scholekster, Kievit, Grutto, Kluut, Kokmeeuw, Zilvermeeuw)
+              - 'songbird'  : Spechten, IJsvogel, Duif & Zangvogels
+           ========================================================================= */
+        const BIRDS_DB = [
+            // --- UILEN (4 soorten) ---
+            { id: 'bosuil', name: 'Bosuil', anatomy: 'owl', habitat: 'tree', body: '#78350f', belly: '#e7e5e4', head: '#78350f', disc: '#d6d3d1', eyeColor: '#0f172a', beak: '#fef08a', owlStyle: 'tawny', hint: 'Gedrongen roodbruine uil met ronde kop, grijsbruine gezichtssluier en grote pikzwarte ogen.', fact: 'Bosuilen hebben gerafelde slagpennen waardoor ze vrijwel geruisloos tussen de bomen door jagen.', similar: ['kerkuil', 'ransuil', 'steenuil'] },
+            { id: 'kerkuil', name: 'Kerkuil', anatomy: 'owl', habitat: 'post', body: '#d97706', belly: '#ffffff', head: '#f8fafc', disc: '#ffffff', eyeColor: '#0f172a', beak: '#fef9c3', owlStyle: 'barn', hint: 'Sneeuwwit hartvormig gezichtsmasker, witte buik, goudbruine rug en donkere ogen.', fact: 'Een kerkuil kan een muis in pikkedonker puur op het gehoor lokaliseren dankzij zijn asymmetrische oren.', similar: ['bosuil', 'ransuil', 'steenuil'] },
+            { id: 'ransuil', name: 'Ransuil', anatomy: 'owl', habitat: 'tree', body: '#92400e', belly: '#fde68a', head: '#92400e', disc: '#d97706', eyeColor: '#f97316', beak: '#1e293b', owlStyle: 'longeared', hint: 'Slanke uil met twee lange opstaande veerpluimen ("oortjes") op de kop en feloranje ogen.', fact: 'Overdag zit de ransuil doodstil tegen een boomstam gedrukt en lijkt hij precies op een stuk schors.', similar: ['bosuil', 'steenuil', 'kerkuil'] },
+            { id: 'steenuil', name: 'Steenuil', anatomy: 'owl', habitat: 'post', body: '#78350f', belly: '#f1f5f9', head: '#78350f', disc: '#e2e8f0', eyeColor: '#facc15', beak: '#fef08a', owlStyle: 'little', hint: 'Klein gedrongen uiltje met platte kop, witte wenkbrauwen en felgele ogen.', fact: 'De steenuil is ook overdag actief en zit graag op knotwilgen of weidepaaltjes in het kleinschalige boerenland.', similar: ['bosuil', 'ransuil', 'kerkuil'] },
+
+            // --- REIGERS, ROERDOMP & LEPELAAR (5 soorten) ---
+            { id: 'blauwe_reiger', name: 'Blauwe reiger', anatomy: 'heron', habitat: 'stone', body: '#94a3b8', neck: '#e2e8f0', head: '#ffffff', wing: '#64748b', beak: '#f59e0b', legs: '#78716c', heronStyle: 'grey', hint: 'Grote steltloper met lange poten, S-vormige hals, zwarte koppluim en gele dolksnavel.', fact: 'Een blauwe reiger kan minutenlang roerloos langs de slootkant staan tot een visje of kikker binnen bereik komt.', similar: ['grote_zilverreiger', 'kleine_zilverreiger', 'roerdomp'] },
+            { id: 'grote_zilverreiger', name: 'Grote zilverreiger', anatomy: 'heron', habitat: 'stone', body: '#ffffff', neck: '#ffffff', head: '#ffffff', wing: '#f1f5f9', beak: '#f59e0b', legs: '#0f172a', heronStyle: 'great_egret', hint: 'Even groot als een blauwe reiger, maar helemaal sneeuwwit met gele dolksnavel en zwarte poten.', fact: 'Vroeger was de grote zilverreiger een zeldzame dwaalgast, maar nu zie je hem in bijna elke Nederlandse polder.', similar: ['kleine_zilverreiger', 'blauwe_reiger', 'lepelaar'] },
+            { id: 'kleine_zilverreiger', name: 'Kleine zilverreiger', anatomy: 'heron', habitat: 'stone', body: '#ffffff', neck: '#ffffff', head: '#ffffff', wing: '#f8fafc', beak: '#0f172a', legs: '#0f172a', feetColor: '#facc15', heronStyle: 'little_egret', hint: 'Slanke sneeuwwitte reiger met een zwarte snavel, lange sierpluim en opvallende felgele tenen.', fact: 'Met zijn gele "pantoffeltjes" trilt de kleine zilverreiger in ondiep water om visjes en garnalen op te schrikken.', similar: ['grote_zilverreiger', 'lepelaar', 'blauwe_reiger'] },
+            { id: 'roerdomp', name: 'Roerdomp', anatomy: 'heron', habitat: 'reed', body: '#d97706', neck: '#f59e0b', head: '#b45309', wing: '#92400e', beak: '#84cc16', legs: '#65a30d', heronStyle: 'bittern', hint: 'Gedrongen goudbruine reiger met dikke gestreepte hals als rietcamouflage, zwarte kruin en groene poten.', fact: 'Bij gevaar neemt de roerdomp de "paalhouding" aan: snavel recht omhoog en meewiegend met het riet!', similar: ['blauwe_reiger', 'grote_zilverreiger', 'buizerd'] },
+            { id: 'lepelaar', name: 'Lepelaar', anatomy: 'heron', habitat: 'stone', body: '#ffffff', neck: '#ffffff', head: '#ffffff', wing: '#f1f5f9', beak: '#0f172a', legs: '#0f172a', heronStyle: 'spoonbill', hint: 'Witte steltloper met een onmiskenbare brede, platte zwarte lepelsnavel met gele punt.', fact: 'De lepelaar maait met zijn half geopende snavel heen en weer door ondiep water om garnaaltjes en stekelbaarsjes te vangen.', similar: ['kleine_zilverreiger', 'grote_zilverreiger', 'blauwe_reiger'] },
+
+            // --- ROOFVOGELS (7 soorten) ---
+            { id: 'buizerd', name: 'Buizerd', anatomy: 'raptor', habitat: 'post', body: '#5c3a21', belly: '#fef3c7', head: '#5c3a21', wing: '#451a03', tail: '#78350f', raptorStyle: 'buzzard', hint: 'Brede roofvogel met donkerbruine rug, gevlekte lichte borst, haaksnavel en gele poten.', fact: 'Buizerds zitten vaak urenlang op een weidepaaltje langs de snelweg op zoek naar veldmuizen.', similar: ['torenvalk', 'havik', 'bruine_kiekendief'] },
+            { id: 'torenvalk', name: 'Torenvalk', anatomy: 'raptor', habitat: 'post', body: '#b45309', belly: '#fef3c7', head: '#64748b', wing: '#9a3412', tail: '#64748b', raptorStyle: 'kestrel', hint: 'Slanke valk met roestbruine zwartgevlekte rug, blauwgrijze kop en grijze staart met zwarte eindband.', fact: 'De torenvalk staat bekend om het "bidden": op één plek in de lucht fladderen terwijl hij naar muizen speurt.', similar: ['sperwer', 'buizerd', 'rode_wouw'] },
+            { id: 'sperwer', name: 'Sperwer', anatomy: 'raptor', habitat: 'tree', body: '#475569', belly: '#ffffff', head: '#475569', wing: '#334155', tail: '#475569', raptorStyle: 'sparrowhawk', hint: 'Wendbare roofvogel met leiblauwe rug, dwarsgestreepte borst, lange staart en felgele ogen.', fact: 'Sperwers jagen razendsnel langs heggen en tuinen en verrassen kleine zangvogels bij de voedertafel.', similar: ['havik', 'torenvalk', 'buizerd'] },
+            { id: 'havik', name: 'Havik', anatomy: 'raptor', habitat: 'tree', body: '#334155', belly: '#f8fafc', head: '#1e293b', wing: '#1e293b', tail: '#334155', raptorStyle: 'goshawk', hint: 'Krachtige grote roofvogel met donkere kruin, opvallende witte wenkbrauwstreep en oranje ogen.', fact: 'De havik is een echte bosjager die moeiteloos op hoge snelheid tussen takken door manoeuvreert.', similar: ['sperwer', 'buizerd', 'zeearend'] },
+            { id: 'rode_wouw', name: 'Rode wouw', anatomy: 'raptor', habitat: 'post', body: '#b45309', belly: '#c2410c', head: '#e2e8f0', wing: '#7c2d12', tail: '#ea580c', raptorStyle: 'red_kite', hint: 'Sierlijke roodbruine roofvogel met een lichtgrijze kop en een diep gevorkte roestrode staart.', fact: 'De rode wouw gebruikt zijn lange gevorkte staart als een roer om bij het kleinste zuchtje wind te zweven.', similar: ['buizerd', 'bruine_kiekendief', 'torenvalk'] },
+            { id: 'bruine_kiekendief', name: 'Bruine kiekendief', anatomy: 'raptor', habitat: 'reed', body: '#5c3a21', belly: '#78350f', head: '#fef3c7', wing: '#451a03', tail: '#78716c', raptorStyle: 'harrier', hint: 'Donkerbruine roofvogel van het rietland met een roomwitte/lichtgele kruin en keel.', fact: 'Bruine kiekendieven bouwen hun nest midden in uitgestrekte rietvelden en jagen laag zwevend boven het riet.', similar: ['buizerd', 'rode_wouw', 'zeearend'] },
+            { id: 'zeearend', name: 'Zeearend', anatomy: 'raptor', habitat: 'post', body: '#5c3a21', belly: '#451a03', head: '#d6d3d1', wing: '#3f2312', tail: '#ffffff', raptorStyle: 'sea_eagle', hint: 'Gigantische roofvogel ("vliegende deur") met enorme gele haaksnavel en korte witte staart.', fact: 'Met een spanwijdte tot wel 2,40 meter is de zeearend de grootste roofvogel van Nederland.', similar: ['buizerd', 'havik', 'bruine_kiekendief'] },
+
+            // --- WATERVOGELS (10 soorten) ---
+            { id: 'wilde_eend', name: 'Wilde eend', anatomy: 'waterfowl', habitat: 'water', body: '#78716c', head: '#065f46', wing: '#57534e', beak: '#facc15', waterStyle: 'mallard', hint: 'Woerd met glanzend donkergroene kop, gele snavel, witte halsring en kastanjebruine borst.', fact: 'De wilde eend is de bekendste watervogel van Nederland en leeft in bijna elke sloot en parkvijver.', similar: ['bergeend', 'kuifeend', 'nijlgans'] },
+            { id: 'kuifeend', name: 'Kuifeend', anatomy: 'waterfowl', habitat: 'water', body: '#0f172a', head: '#0f172a', wing: '#0f172a', beak: '#60a5fa', waterStyle: 'tufted', hint: 'Zwart-witte duikeend met sneeuwwitte flanken, hangende kopkuif en felgele ogen.', fact: 'Kuifeenden duiken tot wel 5 meter diep naar de bodem om zoetwatermosselen en slakjes op te duiken.', similar: ['wilde_eend', 'meerkoet', 'bergeend'] },
+            { id: 'bergeend', name: 'Bergeend', anatomy: 'waterfowl', habitat: 'water', body: '#ffffff', head: '#064e3b', wing: '#0f172a', beak: '#dc2626', waterStyle: 'shelduck', hint: 'Grote bonte eend met groenzwarte kop, felrode snavel met knobbel en brede kastanjebruine borstband.', fact: 'Bergeenden broeden onder de grond in verlaten konijnenholen in de duinen en langs de kust.', similar: ['wilde_eend', 'nijlgans', 'kuifeend'] },
+            { id: 'meerkoet', name: 'Meerkoet', anatomy: 'waterfowl', habitat: 'water', body: '#1e293b', head: '#0f172a', wing: '#0f172a', beak: '#ffffff', waterStyle: 'coot', hint: 'Ronde zwarte watervogel met een sneeuwwitte snavel en witte voorhoofdsplaat ("bles").', fact: 'Meerkoeten hebben brede zwemlobben langs hun tenen waarmee ze luid spetterend over het water kunnen rennen.', similar: ['waterhoen', 'kuifeend', 'fuut'] },
+            { id: 'waterhoen', name: 'Waterhoen', anatomy: 'waterfowl', habitat: 'water', body: '#334155', head: '#0f172a', wing: '#451a03', beak: '#dc2626', waterStyle: 'moorhen', hint: 'Donkere watervogel met een rode snavel met gele punt en een witte streep langs de flank.', fact: 'Tijdens het zwemmen knikt het waterhoen voortdurend met zijn kop en wipt hij met zijn witte staartje.', similar: ['meerkoet', 'fuut', 'wilde_eend'] },
+            { id: 'fuut', name: 'Fuut', anatomy: 'waterfowl', habitat: 'water', body: '#57534e', head: '#0f172a', wing: '#44403c', beak: '#fb7185', waterStyle: 'grebe', hint: 'Slanke duikvogel met lange witte hals, zwarte oorpluimen en oranje-zwarte bakkebaarden.', fact: 'In het voorjaar voeren futen een beroemde balts-dans uit waarbij ze met waterplanten in de snavel opgericht zwemmen.', similar: ['meerkoet', 'waterhoen', 'kuifeend'] },
+            { id: 'knobbelzwaan', name: 'Knobbelzwaan', anatomy: 'waterfowl', habitat: 'water', body: '#ffffff', head: '#ffffff', wing: '#f8fafc', beak: '#f97316', waterStyle: 'swan', hint: 'Majestueuze witte zwaan met sierlijk gebogen hals en oranje snavel met zwarte knobbel.', fact: 'Knobbelzwanen kunnen bij gevaar luid blazen en met hun krachtige vleugels stevige klappen uitdelen.', similar: ['grauwe_gans', 'grote_zilverreiger', 'bergeend'] },
+            { id: 'grauwe_gans', name: 'Grauwe gans', anatomy: 'waterfowl', habitat: 'grass', body: '#78716c', head: '#78716c', wing: '#57534e', beak: '#f97316', waterStyle: 'greylag', hint: 'Stevige grijsbruine gans met een dikke oranje snavel en roze poten.', fact: 'Grauwe ganzen vliegen tijdens de vogeltrek vaak in een herkenbare V-formatie hoog over Nederland.', similar: ['canadese_gans', 'nijlgans', 'knobbelzwaan'] },
+            { id: 'canadese_gans', name: 'Canadese gans', anatomy: 'waterfowl', habitat: 'grass', body: '#78350f', head: '#0f172a', wing: '#5c3a21', beak: '#0f172a', waterStyle: 'canada', hint: 'Bruine gans met een lange pikzwarte hals en kop, en een strakke witte kinband.', fact: 'De Canadese gans heeft een diepe, trompetterende roep die al van grote afstand over het water klinkt.', similar: ['grauwe_gans', 'nijlgans', 'knobbelzwaan'] },
+            { id: 'nijlgans', name: 'Nijlgans', anatomy: 'waterfowl', habitat: 'grass', body: '#b45309', head: '#e7e5e4', wing: '#78350f', beak: '#fb7185', waterStyle: 'egyptian', hint: 'Kleurrijke gans met een donkerbruine vlek rond het oog ("ooglapje") en roze snavel.', fact: 'Nijlganzen zijn eigenwijs en broeden regelmatig hoog in bomen in oude nesten van buizerds of reigers.', similar: ['grauwe_gans', 'canadese_gans', 'bergeend'] },
+
+            // --- STELTLOPERS & MEEUWEN (6 soorten) ---
+            { id: 'scholekster', name: 'Scholekster', anatomy: 'wader', habitat: 'stone', body: '#0f172a', belly: '#ffffff', head: '#0f172a', wing: '#0f172a', beak: '#f97316', waderStyle: 'oystercatcher', hint: 'Contrastrijke zwart-witte steltloper met een lange, feloranje snavel en roze poten.', fact: 'De scholekster wordt vanwege zijn kleuren en luide roep ook wel de "bonte piet" genoemd.', similar: ['kluut', 'kievit', 'grutto'] },
+            { id: 'kluut', name: 'Kluut', anatomy: 'wader', habitat: 'stone', body: '#ffffff', belly: '#ffffff', head: '#0f172a', wing: '#0f172a', beak: '#0f172a', waderStyle: 'avocet', hint: 'Elegante zwart-witte steltloper met blauwgrijze poten en een dunne, sterk omhoog gebogen snavel.', fact: 'Met zijn opgewipte snavel maait de kluut door ondiep slik om kleine kreeftjes en wormpjes te zeven.', similar: ['scholekster', 'kievit', 'kokmeeuw'] },
+            { id: 'kievit', name: 'Kievit', anatomy: 'wader', habitat: 'grass', body: '#065f46', belly: '#ffffff', head: '#0f172a', wing: '#1e293b', beak: '#0f172a', waderStyle: 'lapwing', hint: 'Weidevogel met een lange sprietkuif, zwart-witte kop en glanzend donkergroene rug.', fact: 'In het voorjaar maakt de kievit spectaculaire buitelvluchten boven het weiland onder het roepen van "kie-wiet!".', similar: ['grutto', 'scholekster', 'kluut'] },
+            { id: 'grutto', name: 'Grutto', anatomy: 'wader', habitat: 'grass', body: '#9a3412', belly: '#f1f5f9', head: '#ea580c', wing: '#78350f', beak: '#f97316', waderStyle: 'godwit', hint: 'Onze Nationale Vogel: lange steltpoten, zeer lange rechte snavel en roestrode hals en borst.', fact: 'De grutto werd in 2015 verkozen tot Nationale Vogel van Nederland en overwintert helemaal in West-Afrika.', similar: ['kievit', 'scholekster', 'kluut'] },
+            { id: 'kokmeeuw', name: 'Kokmeeuw', anatomy: 'wader', habitat: 'stone', body: '#cbd5e1', belly: '#ffffff', head: '#451a03', wing: '#94a3b8', beak: '#dc2626', waderStyle: 'blackheaded_gull', hint: 'Slanke meeuw met rode snavel en poten; in het broedseizoen met een chocoladebruine kop.', fact: 'In de winter verliest de kokmeeuw zijn bruine kop en houdt hij alleen een donker vlekje achter het oog over.', similar: ['zilvermeeuw', 'kluut', 'scholekster'] },
+            { id: 'zilvermeeuw', name: 'Zilvermeeuw', anatomy: 'wader', habitat: 'stone', body: '#cbd5e1', belly: '#ffffff', head: '#ffffff', wing: '#94a3b8', beak: '#facc15', waderStyle: 'herring_gull', hint: 'Grote meeuw met zilvergrijze rug, sneeuwwitte kop en een rode stip op de gele snavel.', fact: 'Meeuwenjongen pikken instinctief op de rode stip op de snavel van hun ouders om om voedsel te bedelen.', similar: ['kokmeeuw', 'kluut', 'grote_zilverreiger'] },
+
+            // --- SPECHTEN, IJSVOGEL, DUIF, ZWALUW & ZANGVOGELS (18 soorten) ---
+            { id: 'merel', name: 'Merel', anatomy: 'songbird', habitat: 'grass', body: '#09090b', belly: '#09090b', head: '#09090b', wing: '#18181b', beak: '#f97316', beakType: 'thin', eyeRing: '#facc15', mediumLongTail: true, hint: 'Egaal gitzwart met een langere staart, feloranje-gele snavel en gele oogring (geen spikkels).', fact: 'De merel zingt vooral bij zonsopkomst en zonsondergang prachtig melodieus vanaf hoge daken en bomen.', similar: ['spreeuw', 'kauw', 'roek'] },
+            { id: 'spreeuw', name: 'Spreeuw', anatomy: 'songbird', habitat: 'grass', body: '#1e1b4b', belly: '#134e4a', head: '#312e81', wing: '#1e293b', beak: '#fef08a', beakType: 'dagger', shortTail: true, starlingSpeckles: true, hint: 'Korte spitse staart, paars-groene metaalglans, spitse gele snavel en witte parelspikkels.', fact: 'Spreeuwen kunnen andere vogels, kikkers en zelfs ringtones imiteren en vormen enorme zwermen in de avondlucht.', similar: ['merel', 'zanglijster', 'kauw'] },
+            { id: 'roodborst', name: 'Roodborst', anatomy: 'songbird', habitat: 'bush', body: '#78350f', belly: '#f1f5f9', head: '#78350f', wing: '#6b4423', beak: '#1e293b', beakType: 'thin', breastPatch: '#ea580c', hint: 'Rond tuinvogeltje met een warm oranjerood gezicht en borst.', fact: 'Zowel mannetjes als vrouwtjes zingen het hele jaar door om hun eigen territorium te verdedigen.', similar: ['winterkoning', 'boomklever', 'vink'] },
+            { id: 'koolmees', name: 'Koolmees', anatomy: 'songbird', habitat: 'tree', body: '#65a30d', belly: '#facc15', head: '#0f172a', wing: '#475569', beak: '#0f172a', beakType: 'conical', cheek: '#ffffff', bib: true, wingBar: '#ffffff', hint: 'Gele buik met een zwarte middenstreep ("stropdas"), glanzend zwarte kop en witte wangen.', fact: 'Een koolmeesfamilie eet in het voorjaar wel duizenden rupsen om hun jongen groot te brengen.', similar: ['pimpelmees', 'staartmees', 'goudhaan'] },
+            { id: 'pimpelmees', name: 'Pimpelmees', anatomy: 'songbird', habitat: 'tree', body: '#84cc16', belly: '#fef08a', head: '#ffffff', wing: '#2563eb', beak: '#1e293b', beakType: 'conical', cap: '#1d4ed8', eyeStripe: '#0f172a', hint: 'Klein meesje met een helder kobaltblauw petje, blauwe vleugels en gele buik.', fact: 'Pimpelmezen zijn echte acrobaten en hangen vaak ondersteboven aan de dunste berkentwijgjes.', similar: ['koolmees', 'staartmees', 'boomklever'] },
+            { id: 'staartmees', name: 'Staartmees', anatomy: 'songbird', habitat: 'tree', body: '#1e293b', belly: '#fecdd3', head: '#ffffff', wing: '#0f172a', beak: '#0f172a', beakType: 'conical', longTail: true, hint: 'Pluizig wit-zwart-roze bolletje met een extreem lange smalle staart.', fact: 'Staartmezen trekken buiten het broedseizoen in vrolijke familiegroepjes al roepend door bossen en tuinen.', similar: ['pimpelmees', 'koolmees', 'witte_kwikstaart'] },
+            { id: 'boomklever', name: 'Boomklever', anatomy: 'songbird', habitat: 'tree', body: '#3b82f6', belly: '#f97316', head: '#3b82f6', wing: '#1d4ed8', beak: '#0f172a', beakType: 'dagger', eyeStripe: '#0f172a', shortTail: true, hint: 'Blauwgrijze rug, feloranje buik, korte staart en strakke zwarte oogstreep.', fact: 'De boomklever is de enige vogel in Nederland die met zijn kop omlaag langs een boomstam naar beneden kan lopen.', similar: ['ijsvogel', 'pimpelmees', 'roodborst'] },
+            { id: 'winterkoning', name: 'Winterkoning', anatomy: 'songbird', habitat: 'bush', body: '#92400e', belly: '#d97706', head: '#92400e', wing: '#78350f', beak: '#78350f', beakType: 'thin', cockedTail: true, hint: 'Piepklein bol roodbruin vogeltje met een brutaal recht omhoog wippend staartje.', fact: 'Ondanks zijn gewicht van slechts 9 gram kan de winterkoning oorverdovend hard en ratelend zingen.', similar: ['roodborst', 'goudhaan', 'zanglijster'] },
+            { id: 'witte_kwikstaart', name: 'Witte kwikstaart', anatomy: 'songbird', habitat: 'stone', body: '#64748b', belly: '#ffffff', head: '#ffffff', wing: '#334155', beak: '#0f172a', beakType: 'thin', cap: '#0f172a', breastPatch: '#0f172a', longTail: true, hint: 'Slank zwart-wit-grijs vogeltje met zwarte bef dat voortdurend met zijn lange staart wipt.', fact: 'Witte kwikstaarten rennen razendsnel over oeverstenen, daken en akkers achter insecten aan.', similar: ['ekster', 'boerenzwaluw', 'staartmees'] },
+            { id: 'putter', name: 'Putter', anatomy: 'songbird', habitat: 'bush', body: '#a16207', belly: '#f8fafc', head: '#ffffff', wing: '#0f172a', beak: '#fef3c7', beakType: 'conical', cap: '#0f172a', redFace: true, wingYellow: true, hint: 'Rood masker op een zwart-witte kop en felgele banden op zwarte vleugels.', fact: 'De putter wordt ook wel distelvink genoemd omdat hij graag zaden uit distels en kaardenbollen pikt.', similar: ['vink', 'groenling', 'koolmees'] },
+            { id: 'vink', name: 'Vink', anatomy: 'songbird', habitat: 'tree', body: '#9a3412', belly: '#fb7185', head: '#475569', wing: '#1e293b', beak: '#64748b', beakType: 'conical', wingBar: '#ffffff', hint: 'Leiblauwe kop, roodbruine borst en twee opvallende witte vleugelstrepen.', fact: 'De vink heeft een kenmerkende zang die eindigt met een snelle krul, de zogenaamde "vinkenslag".', similar: ['putter', 'groenling', 'roodborst'] },
+            { id: 'groenling', name: 'Groenling', anatomy: 'songbird', habitat: 'bush', body: '#65a30d', belly: '#a3e635', head: '#65a30d', wing: '#3f6212', beak: '#fecdd3', beakType: 'heavy', wingYellow: true, hint: 'Stevige olijfgroene vogel met een dikke lichte zaadsnavel en gele vleugelranden.', fact: 'Groenlingen zijn dol op zonnebloempitten en bezoeken in de winter graag de voedertafel.', similar: ['vink', 'putter', 'goudhaan'] },
+            { id: 'ekster', name: 'Ekster', anatomy: 'songbird', habitat: 'post', body: '#0f172a', belly: '#ffffff', head: '#0f172a', wing: '#1e3a8a', beak: '#0f172a', beakType: 'dagger', longTail: true, wingPatch: '#ffffff', hint: 'Contrastrijk zwart-wit verenkleed, blauwgroene glans en een zeer lange staart.', fact: 'Eksters behoren tot de slimste dieren ter wereld en herkennen zichzelf als een van de weinige vogels in een spiegel.', similar: ['kauw', 'vlaamse_gaai', 'witte_kwikstaart'] },
+            { id: 'vlaamse_gaai', name: 'Vlaamse gaai', anatomy: 'songbird', habitat: 'tree', body: '#d97706', belly: '#fed7aa', head: '#f8fafc', wing: '#1e293b', beak: '#0f172a', beakType: 'heavy', mustache: '#0f172a', wingBlue: true, hint: 'Rozebruin lichaam, zwarte baardstreep en een felblauw-zwart geblokt vleugelveldje.', fact: 'Gaaien verstoppen in de herfst duizenden eikels in de grond en planten zo onbewust nieuwe eikenbossen.', similar: ['ekster', 'grote_bonte_specht', 'houtduif'] },
+            { id: 'kauw', name: 'Kauw', anatomy: 'songbird', habitat: 'post', body: '#334155', belly: '#334155', head: '#0f172a', wing: '#1e293b', beak: '#0f172a', beakType: 'conical', paleEye: true, neckPatch: '#cbd5e1', hint: 'Kleine kraaiachtige met een zilvergrijze nek en opvallende lichtblauwe/witte ogen.', fact: 'Kauwen vormen vaak koppels voor het leven en roepen regelmatig hun eigen naam: "kja-kja!".', similar: ['roek', 'merel', 'ekster'] },
+            { id: 'roek', name: 'Roek', anatomy: 'songbird', habitat: 'grass', body: '#0f172a', belly: '#0f172a', head: '#0f172a', wing: '#1e1b4b', beak: '#e2e8f0', beakType: 'heavy', hint: 'Glanzend zwarte kraaiachtige met een opvallende kale, grijswitte snavelbasis.', fact: 'Roeken zijn zeer sociaal en broeden met tientallen paren samen in hoge boomtoppen (roekenkolonies).', similar: ['kauw', 'merel', 'ekster'] },
+            { id: 'houtduif', name: 'Houtduif', anatomy: 'songbird', habitat: 'tree', body: '#64748b', belly: '#fda4af', head: '#64748b', wing: '#475569', beak: '#f59e0b', beakType: 'thin', neckPatch: '#ffffff', wingBar: '#ffffff', hint: 'Grote blauwgrijze duif met een witte halsvlek en witte band op de vleugel.', fact: 'De houtduif is de grootste duivensoort van Nederland en koert ritmisch in vijf lettergrepen.', similar: ['vlaamse_gaai', 'kauw', 'zanglijster'] },
+            { id: 'boerenzwaluw', name: 'Boerenzwaluw', anatomy: 'songbird', habitat: 'post', body: '#1e3a8a', belly: '#f8fafc', head: '#1e3a8a', wing: '#0f172a', beak: '#0f172a', beakType: 'thin', breastPatch: '#b91c1c', forkedTail: true, hint: 'Staaldblauwe rug, roestrode keel, witte buik en diep gevorkte staart.', fact: 'Boerenzwaluwen vangen al hun insecten vliegend in de lucht en drinken zelfs scheer-vliegend boven het water.', similar: ['witte_kwikstaart', 'spreeuw', 'torenvalk'] },
+            { id: 'goudhaan', name: 'Goudhaan', anatomy: 'songbird', habitat: 'tree', body: '#65a30d', belly: '#ecfccb', head: '#65a30d', wing: '#3f6212', beak: '#0f172a', beakType: 'thin', goldCrown: true, wingBar: '#ffffff', hint: 'Het allerkleinste vogeltje van Europa met een felgele kruinstreep met zwarte randen.', fact: 'Een goudhaan weegt maar 5 gram — ongeveer evenveel als een velletje A4-papier!', similar: ['pimpelmees', 'groenling', 'winterkoning'] },
+            { id: 'zanglijster', name: 'Zanglijster', anatomy: 'songbird', habitat: 'grass', body: '#78350f', belly: '#fef3c7', head: '#78350f', wing: '#5c3a21', beak: '#78350f', beakType: 'thin', bellySpots: true, hint: 'Warmbruine rug en een roomwitte borst vol donkere hartvormige spikkels.', fact: 'Zanglijsters gebruiken een vaste steen als "smidse" om slakkenhuisjes op kapot te slaan.', similar: ['merel', 'spreeuw', 'houtduif'] },
+            { id: 'grote_bonte_specht', name: 'Grote bonte specht', anatomy: 'songbird', habitat: 'tree', body: '#0f172a', belly: '#f8fafc', head: '#0f172a', wing: '#0f172a', beak: '#334155', beakType: 'dagger', cheek: '#ffffff', wingPatch: '#ffffff', redVent: true, redCrown: true, hint: 'Zwart-witte specht met grote witte schoudervlekken, rode achterkop en felrode onderstaart.', fact: 'Een specht heeft een schokabsorberende schedel waardoor hij tot 20 keer per seconde op hout kan roffelen.', similar: ['groene_specht', 'vlaamse_gaai', 'ekster'] },
+            { id: 'groene_specht', name: 'Groene specht', anatomy: 'songbird', habitat: 'grass', body: '#4d7c0f', belly: '#d9f99d', head: '#4d7c0f', wing: '#365314', beak: '#334155', beakType: 'dagger', redCrown: true, mustache: '#dc2626', hint: 'Mosgroene specht met een felrode kruin en een opvallend rood-zwart masker.', fact: 'De groene specht zit vaak op de grond in het gras te zoeken naar mieren en heeft een lachende roep.', similar: ['grote_bonte_specht', 'groenling', 'boomklever'] },
+            { id: 'ijsvogel', name: 'IJsvogel', anatomy: 'songbird', habitat: 'tree', body: '#0284c7', belly: '#f97316', head: '#0284c7', wing: '#0369a1', beak: '#0f172a', beakType: 'dagger', cheek: '#f97316', shortTail: true, hint: 'Vliegend juweel met fel turkooisblauwe rug, oranje buik en een lange dolksnavel.', fact: 'Vanaf een lage tak boven het water duikt de ijsvogel als een blauwe flits het water in om visjes te vangen.', similar: ['boomklever', 'pimpelmees', 'putter'] }
+        ];
+
+        /* =========================================================================
+           3. LANDINGSPLEKKEN IN HET LANDSCHAP (Exact gekoppeld aan SVG 1000x1000)
+           ========================================================================= */
+        const LANDING_SPOTS = [
+            { id: 'oak_top', habitat: 'tree', vx: 335, vy: 442 },
+            { id: 'oak_low', habitat: 'tree', vx: 312, vy: 528 },
+            { id: 'birch_branch', habitat: 'tree', vx: 700, vy: 476 },
+            { id: 'post_left', habitat: 'post', vx: 379, vy: 650 },
+            { id: 'post_right', habitat: 'post', vx: 760, vy: 710 },
+            { id: 'stone_water', habitat: 'stone', vx: 465, vy: 704 },
+            { id: 'stone_front', habitat: 'stone', vx: 645, vy: 770 },
+            { id: 'lake_left', habitat: 'water', vx: 530, vy: 660 },
+            { id: 'lake_right', habitat: 'water', vx: 675, vy: 655 },
+            { id: 'bush_front', habitat: 'bush', vx: 245, vy: 745 },
+            { id: 'reed_left', habitat: 'reed', vx: 422, vy: 668 },
+            { id: 'reed_right', habitat: 'reed', vx: 790, vy: 654 },
+            { id: 'meadow_mid', habitat: 'grass', vx: 520, vy: 555 },
+            { id: 'meadow_front', habitat: 'grass', vx: 410, vy: 785 }
+        ];
+
+        function viewBoxToScreenPercent(vx, vy) {
+            const w = window.innerWidth || 390;
+            const h = window.innerHeight || 844;
+            const scale = Math.max(w / 1000, h / 1000);
+            const offsetX = (w - 1000 * scale) / 2;
+            const offsetY = (h - 1000 * scale) / 2;
+            let px = vx * scale + offsetX;
+            let py = vy * scale + offsetY;
+            px = Math.max(58, Math.min(w - 58, px));
+            py = Math.max(96, Math.min(h - 94, py));
+            return {
+                x: (px / w) * 100,
+                y: (py / h) * 100
+            };
+        }
+
+        /* =========================================================================
+           4. ANATOMISCHE SVG VOGELGENERATOR (6 EIGEN SILHOUETTEN)
+           ========================================================================= */
+        function generateBirdSVG(bird) {
+            if (bird.anatomy === 'owl') return renderOwlSVG(bird);
+            if (bird.anatomy === 'heron') return renderHeronSVG(bird);
+            if (bird.anatomy === 'raptor') return renderRaptorSVG(bird);
+            if (bird.anatomy === 'waterfowl') return renderWaterfowlSVG(bird);
+            if (bird.anatomy === 'wader') return renderWaderSVG(bird);
+            return renderSongbirdSVG(bird);
+        }
+
+        /* --- A. UILEN (Bosuil, Kerkuil, Ransuil, Steenuil) --- */
+        function renderOwlSVG(bird) {
+            const earTufts = bird.owlStyle === 'longeared'
+                ? `<polygon points="44,18 40,2 50,15" fill="${bird.head}"/><polygon points="66,18 70,2 60,15" fill="${bird.head}"/>`
+                : '';
+            const headRx = bird.owlStyle === 'little' ? 17 : 18.5;
+            const headRy = bird.owlStyle === 'little' ? 13.5 : 16;
+            const discSVG = bird.owlStyle === 'barn'
+                ? `<path d="M55,15 C42,13 38,24 44,33 C49,39 55,41 55,41 C55,41 61,39 66,33 C72,24 68,13 55,15 Z" fill="#ffffff" stroke="#d97706" stroke-width="1.5"/>`
+                : `<circle cx="48" cy="26" r="7.5" fill="${bird.disc}"/><circle cx="62" cy="26" r="7.5" fill="${bird.disc}"/>`;
+            const brows = bird.owlStyle === 'little'
+                ? `<line x1="41" y1="20" x2="53" y2="23" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/><line x1="69" y1="20" x2="57" y2="23" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>`
+                : '';
+
+            return `
+                <svg viewBox="0 0 110 100" width="100%" height="100%" style="overflow:visible;">
+                    <!-- Korte uilenstaart & krachtige klauwen -->
+                    <polygon points="46,74 42,88 64,88 60,74" fill="${bird.body}"/>
+                    <g stroke="#334155" stroke-width="2.5" stroke-linecap="round">
+                        <line x1="47" y1="78" x2="45" y2="88"/><line x1="41" y1="88" x2="50" y2="88"/>
+                        <line x1="61" y1="78" x2="63" y2="88"/><line x1="58" y1="88" x2="67" y2="88"/>
+                    </g>
+                    <!-- Rechtopstaand gedrongen uilenlichaam -->
+                    <ellipse cx="54" cy="57" rx="18" ry="23" fill="${bird.body}"/>
+                    <ellipse cx="55" cy="59" rx="13" ry="18" fill="${bird.belly}"/>
+                    <!-- Borststreepjes (niet bij sneeuwwitte kerkuilbuik) -->
+                    ${bird.owlStyle !== 'barn' ? `
+                        <g stroke="#5c3a21" stroke-width="1.8" stroke-linecap="round">
+                            <line x1="48" y1="48" x2="48" y2="54"/><line x1="55" y1="46" x2="55" y2="53"/><line x1="61" y1="49" x2="61" y2="55"/>
+                            <line x1="46" y1="59" x2="46" y2="66"/><line x1="53" y1="58" x2="53" y2="66"/><line x1="60" y1="60" x2="60" y2="67"/>
+                        </g>
+                    ` : ''}
+                    <!-- Vleugels langs het lichaam (met class voor vleugelslag) -->
+                    <g class="bird-wing">
+                        <path d="M36,41 Q31,59 41,76 Q44,58 41,41 Z" fill="${bird.body}"/>
+                        <path d="M72,41 Q77,59 67,76 Q64,58 67,41 Z" fill="${bird.body}"/>
+                    </g>
+                    <!-- Brede ronde uilenkop -->
+                    ${earTufts}
+                    <ellipse cx="55" cy="26" rx="${headRx}" ry="${headRy}" fill="${bird.head}"/>
+                    ${discSVG}
+                    ${brows}
+                    <!-- Twee grote voorwaartse uilenogen -->
+                    <circle cx="48.5" cy="26.5" r="4.3" fill="${bird.eyeColor}"/>
+                    <circle cx="61.5" cy="26.5" r="4.3" fill="${bird.eyeColor}"/>
+                    <circle cx="47.3" cy="25.2" r="1.3" fill="#ffffff"/>
+                    <circle cx="60.3" cy="25.2" r="1.3" fill="#ffffff"/>
+                    <!-- Korte gekromde uilensnavel tussen de ogen -->
+                    <polygon points="52.5,28.5 57.5,28.5 55,35" fill="${bird.beak}"/>
+                </svg>
+            `;
+        }
+
+        /* --- B. REIGERS, ROERDOMP & LEPELAAR --- */
+        function renderHeronSVG(bird) {
+            const isBittern = bird.heronStyle === 'bittern';
+            const isSpoonbill = bird.heronStyle === 'spoonbill';
+            const hasPlume = bird.heronStyle === 'grey' || bird.heronStyle === 'little_egret';
+
+            // Snavel: dolkvormig of spatelvormige lepelsnavel met gele punt
+            const beakSVG = isSpoonbill
+                ? `<path d="M72,15 L99,17 Q105,17 105,20.5 Q105,24 99,23 L72,21 Z" fill="#0f172a"/>
+                   <ellipse cx="101" cy="20.2" rx="4" ry="2.6" fill="#facc15"/>`
+                : `<polygon points="71,14 103,19 71,22" fill="${bird.beak}"/>`;
+
+            // Hals: dik en gecamoufleerd bij Roerdomp, slanke S-bocht bij reigers & lepelaar
+            const neckSVG = isBittern
+                ? `<path d="M53,55 Q65,37 64,20" stroke="${bird.neck}" stroke-width="14" fill="none" stroke-linecap="round"/>
+                   <path d="M55,53 Q63,38 62,23" stroke="#5c3a21" stroke-width="2.2" fill="none" stroke-dasharray="4 3"/>
+                   <path d="M60,54 Q68,39 67,24" stroke="#78350f" stroke-width="2" fill="none" stroke-dasharray="3 3"/>`
+                : `<path d="M52,55 Q69,43 60,30 Q54,22 64,17" stroke="${bird.neck}" stroke-width="7.5" fill="none" stroke-linecap="round"/>`;
+
+            const plumeColor = bird.heronStyle === 'grey' ? '#0f172a' : '#ffffff';
+            const plumeSVG = hasPlume
+                ? `<path d="M60,13 Q44,10 38,16" stroke="${plumeColor}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`
+                : '';
+
+            const bitternCap = isBittern
+                ? `<path d="M56,15 Q64,10 72,15 Z" fill="#0f172a"/>`
+                : '';
+
+            const bitternStripes = isBittern
+                ? `<g stroke="#5c3a21" stroke-width="2" stroke-linecap="round">
+                     <line x1="36" y1="53" x2="43" y2="67"/><line x1="44" y1="51" x2="50" y2="68"/><line x1="52" y1="52" x2="56" y2="67"/>
+                   </g>`
+                : '';
+
+            const feetSVG = bird.feetColor
+                ? `<line x1="39" y1="95" x2="48" y2="95" stroke="${bird.feetColor}" stroke-width="3" stroke-linecap="round"/>
+                   <line x1="48" y1="95" x2="57" y2="95" stroke="${bird.feetColor}" stroke-width="3" stroke-linecap="round"/>`
+                : `<line x1="39" y1="95" x2="48" y2="95" stroke="${bird.legs}" stroke-width="2.4" stroke-linecap="round"/>
+                   <line x1="48" y1="95" x2="57" y2="95" stroke="${bird.legs}" stroke-width="2.4" stroke-linecap="round"/>`;
+
+            return `
+                <svg viewBox="0 0 112 102" width="100%" height="100%" style="overflow:visible;">
+                    <!-- Lange steltpoten -->
+                    <g stroke="${bird.legs}" stroke-width="2.5" stroke-linecap="round">
+                        <line x1="44" y1="68" x2="43" y2="95"/>
+                        <line x1="51" y1="68" x2="52" y2="95"/>
+                    </g>
+                    ${feetSVG}
+                    <!-- Staart & slank reigerlichaam -->
+                    <polygon points="24,58 12,64 26,66" fill="${bird.wing}"/>
+                    <ellipse cx="44" cy="59" rx="22" ry="13" transform="rotate(-12 44 59)" fill="${bird.body}"/>
+                    ${bitternStripes}
+                    ${neckSVG}
+                    <!-- Kop & snavel -->
+                    <circle cx="65" cy="18" r="8.5" fill="${bird.head}"/>
+                    ${bitternCap}
+                    ${plumeSVG}
+                    ${beakSVG}
+                    <!-- Vleugel -->
+                    <g class="bird-wing">
+                        <path d="M25,57 Q44,47 59,56 Q45,67 25,62 Z" fill="${bird.wing}"/>
+                    </g>
+                    <!-- Oog -->
+                    <circle cx="68" cy="16.5" r="2.2" fill="#facc15"/>
+                    <circle cx="68.3" cy="16.5" r="1.1" fill="#0f172a"/>
+                </svg>
+            `;
+        }
+
+        /* --- C. ROOFVOGELS (Buizerd, Torenvalk, Sperwer, Havik, Rode wouw, Bruine kiekendief, Zeearend) --- */
+        function renderRaptorSVG(bird) {
+            const isRedKite = bird.raptorStyle === 'red_kite';
+            const isSeaEagle = bird.raptorStyle === 'sea_eagle';
+            const isGoshawk = bird.raptorStyle === 'goshawk';
+            const isHarrier = bird.raptorStyle === 'harrier';
+
+            // Staart: diep gevorkt bij Rode wouw, wit & wigvormig bij Zeearend, gebandeerd bij overige roofvogels
+            let tailSVG = `<polygon points="27,56 3,66 8,76 31,64" fill="${bird.tail}"/>
+                           <line x1="12" y1="63" x2="15" y2="72" stroke="#0f172a" stroke-width="2"/>
+                           <line x1="19" y1="60" x2="22" y2="69" stroke="#0f172a" stroke-width="2"/>`;
+            if (isRedKite) {
+                tailSVG = `<polygon points="27,56 -4,62 11,68 1,79 31,64" fill="${bird.tail}"/>`;
+            } else if (isSeaEagle) {
+                tailSVG = `<polygon points="27,55 6,62 10,74 31,64" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>`;
+            }
+
+            // Snavel: extra grote gele haaksnavel bij Zeearend
+            const beakSVG = isSeaEagle
+                ? `<path d="M72,26 Q95,25 93,41 Q84,35 72,37 Z" fill="#facc15"/>`
+                : `<path d="M71,28 Q88,28 86,39 Q79,34 71,36 Z" fill="#334155"/>
+                   <circle cx="74" cy="31" r="2.2" fill="#facc15"/>`;
+
+            // Specifieke kop- en borsttekening
+            let details = '';
+            if (isGoshawk) {
+                details += `<path d="M56,24 L72,26" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>`;
+            }
+            if (isHarrier) {
+                details += `<path d="M55,26 A10,10 0 0,1 74,26 Z" fill="#fef3c7"/>`;
+            }
+            if (bird.raptorStyle === 'sparrowhawk' || isGoshawk) {
+                details += `<g stroke="#334155" stroke-width="1.6">
+                    <line x1="47" y1="47" x2="62" y2="47"/><line x1="45" y1="53" x2="63" y2="53"/><line x1="47" y1="59" x2="61" y2="59"/>
+                </g>`;
+            } else if (!isSeaEagle && !isHarrier) {
+                details += `<g fill="#451a03">
+                    <circle cx="52" cy="49" r="1.8"/><circle cx="59" cy="52" r="1.8"/><circle cx="50" cy="56" r="1.8"/><circle cx="57" cy="59" r="1.8"/>
+                </g>`;
+            }
+
+            return `
+                <svg viewBox="0 0 110 98" width="100%" height="100%" style="overflow:visible;">
+                    <!-- Krachtige roofvogelpoten met zwarte klauwen -->
+                    <g stroke="#facc15" stroke-width="3" stroke-linecap="round">
+                        <line x1="45" y1="67" x2="43" y2="82"/>
+                        <line x1="54" y1="67" x2="56" y2="82"/>
+                    </g>
+                    <path d="M38,83 Q43,80 48,83 M51,83 Q56,80 61,83" stroke="#0f172a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+                    ${tailSVG}
+                    <!-- Brede schouders & trotse roofvogelhouding -->
+                    <ellipse cx="48" cy="51" rx="22" ry="17" transform="rotate(-18 48 51)" fill="${bird.body}"/>
+                    <path d="M44,41 Q64,46 61,64 Q45,66 44,41 Z" fill="${bird.belly}"/>
+                    ${details}
+                    <!-- Kop & haaksnavel -->
+                    <circle cx="64" cy="30" r="11" fill="${bird.head}"/>
+                    ${beakSVG}
+                    <!-- Vleugel -->
+                    <g class="bird-wing">
+                        <path d="M26,52 Q45,38 59,49 Q46,64 26,59 Z" fill="${bird.wing}"/>
+                    </g>
+                    <!-- Diepgelegen fel roofvogeloog + wenkbrauwrichel -->
+                    <circle cx="67" cy="28.5" r="2.6" fill="#facc15"/>
+                    <circle cx="67.3" cy="28.5" r="1.3" fill="#0f172a"/>
+                    <line x1="63" y1="25.5" x2="71" y2="27" stroke="${bird.head}" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+            `;
+        }
+
+        /* --- D. ZWEMMENDE WATERVOGELS (Eenden, Zwaan, Ganzen, Meerkoet, Waterhoen, Fuut) --- */
+        function renderWaterfowlSVG(bird) {
+            const st = bird.waterStyle;
+            const isLongNeck = ['swan', 'greylag', 'canada', 'egyptian', 'grebe'].includes(st);
+            const isSwimming = bird.habitat === 'water';
+
+            let neckSVG = '';
+            let headCx = 66;
+            let headCy = 36;
+
+            if (st === 'swan') {
+                neckSVG = `<path d="M58,52 Q72,34 62,22 Q58,16 66,15" stroke="#ffffff" stroke-width="9" fill="none" stroke-linecap="round"/>`;
+                headCx = 68; headCy = 16;
+            } else if (['greylag', 'canada', 'egyptian'].includes(st)) {
+                neckSVG = `<path d="M58,52 Q67,33 66,20" stroke="${st === 'canada' ? '#0f172a' : bird.head}" stroke-width="9.5" fill="none" stroke-linecap="round"/>`;
+                headCx = 67; headCy = 20;
+            } else if (st === 'grebe') {
+                neckSVG = `<path d="M58,53 Q66,35 65,21" stroke="#ffffff" stroke-width="7.5" fill="none" stroke-linecap="round"/>`;
+                headCx = 66; headCy = 21;
+            }
+
+            // Snavels & specifieke kenmerken
+            let beakSVG = `<path d="M${headCx+8},${headCy-3} Q${headCx+26},${headCy-4} ${headCx+26},${headCy+2} Q${headCx+26},${headCy+5} ${headCx+8},${headCy+4} Z" fill="${bird.beak}"/>`;
+            if (st === 'coot' || st === 'moorhen') {
+                beakSVG = `<polygon points="${headCx+8},${headCy-3} ${headCx+22},${headCy+1} ${headCx+8},${headCy+4}" fill="${bird.beak}"/>`;
+            } else if (st === 'grebe') {
+                beakSVG = `<polygon points="${headCx+8},${headCy-2} ${headCx+27},${headCy+1} ${headCx+8},${headCy+3}" fill="${bird.beak}"/>`;
+            }
+
+            let extras = '';
+            if (st === 'mallard') extras += `<path d="M56,45 Q65,48 73,44" stroke="#ffffff" stroke-width="3" fill="none"/><ellipse cx="62" cy="54" rx="9" ry="9" fill="#7f1d1d"/>`;
+            if (st === 'tufted') extras += `<path d="M61,27 Q50,27 47,34" stroke="#0f172a" stroke-width="3.5" fill="none" stroke-linecap="round"/><ellipse cx="47" cy="56" rx="14" ry="8" fill="#ffffff"/>`;
+            if (st === 'shelduck') extras += `<rect x="52" y="46" width="12" height="17" rx="4" fill="#b45309"/><circle cx="75" cy="31" r="3.5" fill="#dc2626"/>`;
+            if (st === 'coot') extras += `<ellipse cx="74" cy="33" rx="3.2" ry="5.5" fill="#ffffff"/>`;
+            if (st === 'moorhen') extras += `<ellipse cx="74" cy="33" rx="3.2" ry="5.5" fill="#dc2626"/><polygon points="83,35 89,37 83,39" fill="#facc15"/><line x1="32" y1="56" x2="58" y2="56" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>`;
+            if (st === 'grebe') extras += `<polygon points="62,12 55,6 60,15" fill="#0f172a"/><circle cx="62" cy="24" r="7" fill="#ea580c"/><circle cx="60" cy="24" r="5.5" fill="#0f172a"/>`;
+            if (st === 'swan') extras += `<circle cx="76" cy="13" r="3.8" fill="#0f172a"/>`;
+            if (st === 'canada') extras += `<ellipse cx="66" cy="22" rx="4.5" ry="3.5" fill="#ffffff"/>`;
+            if (st === 'egyptian') extras += `<circle cx="69" cy="19" r="5" fill="#7f1d1d"/>`;
+
+            const bottomSVG = isSwimming
+                ? `<path d="M22,64 Q50,69 78,64" stroke="#bae6fd" stroke-width="2.8" fill="none" stroke-linecap="round"/>`
+                : `<g stroke="#f97316" stroke-width="2.8" stroke-linecap="round">
+                     <line x1="45" y1="67" x2="43" y2="82"/><line x1="38" y1="82" x2="49" y2="82"/>
+                     <line x1="54" y1="67" x2="56" y2="82"/><line x1="51" y1="82" x2="62" y2="82"/>
+                   </g>`;
+
+            return `
+                <svg viewBox="0 0 112 95" width="100%" height="100%" style="overflow:visible;">
+                    ${bottomSVG}
+                    <polygon points="24,52 10,45 14,58" fill="${bird.wing}"/>
+                    <!-- Bootsvormig watervogellichaam -->
+                    <ellipse cx="48" cy="54" rx="25" ry="15" fill="${bird.body}"/>
+                    ${neckSVG}
+                    <circle cx="${headCx}" cy="${headCy}" r="${isLongNeck ? 9.5 : 11}" fill="${bird.head}"/>
+                    ${beakSVG}
+                    ${extras}
+                    <g class="bird-wing">
+                        <path d="M27,51 Q46,42 62,52 Q47,62 27,56 Z" fill="${bird.wing}"/>
+                    </g>
+                    <circle cx="${headCx+3.5}" cy="${headCy-2}" r="2.4" fill="${st === 'tufted' ? '#facc15' : '#0f172a'}"/>
+                    <circle cx="${headCx+4.2}" cy="${headCy-2.6}" r="0.85" fill="#ffffff"/>
+                </svg>
+            `;
+        }
+
+        /* --- E. STELTLOPERS & MEEUWEN (Scholekster, Kluut, Kievit, Grutto, Kokmeeuw, Zilvermeeuw) --- */
+        function renderWaderSVG(bird) {
+            const st = bird.waderStyle;
+            const legColor = st === 'oystercatcher' || st === 'herring_gull' ? '#fb7185' : (st === 'blackheaded_gull' ? '#dc2626' : '#475569');
+            const legBottom = ['oystercatcher', 'avocet', 'godwit'].includes(st) ? 90 : 83;
+
+            let beakSVG = `<polygon points="73,33 93,37 73,40" fill="${bird.beak}"/>`;
+            if (st === 'oystercatcher' || st === 'godwit') {
+                beakSVG = `<polygon points="73,33 107,38 73,40" fill="${bird.beak}"/>`;
+            } else if (st === 'avocet') {
+                beakSVG = `<path d="M73,36 Q93,37 107,26" stroke="#0f172a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+            } else if (st === 'lapwing') {
+                beakSVG = `<polygon points="73,34 86,37 73,39" fill="#0f172a"/>`;
+            }
+
+            let extras = '';
+            if (st === 'lapwing') {
+                extras += `<path d="M61,26 Q48,14 43,19" stroke="#0f172a" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+                           <ellipse cx="63" cy="52" rx="9" ry="10" fill="#0f172a"/>`;
+            }
+            if (st === 'avocet') {
+                extras += `<path d="M55,34 A10.5,10.5 0 0,1 74,34 Z" fill="#0f172a"/>
+                           <line x1="33" y1="49" x2="55" y2="54" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>`;
+            }
+            if (st === 'herring_gull') {
+                extras += `<circle cx="85" cy="39" r="2.1" fill="#dc2626"/>`;
+            }
+
+            return `
+                <svg viewBox="0 0 114 98" width="100%" height="100%" style="overflow:visible;">
+                    <g stroke="${legColor}" stroke-width="2.5" stroke-linecap="round">
+                        <line x1="45" y1="66" x2="43" y2="${legBottom}"/><line x1="38" y1="${legBottom}" x2="48" y2="${legBottom}"/>
+                        <line x1="53" y1="66" x2="55" y2="${legBottom}"/><line x1="50" y1="${legBottom}" x2="60" y2="${legBottom}"/>
+                    </g>
+                    <polygon points="24,52 9,47 12,58" fill="${bird.wing}"/>
+                    <ellipse cx="48" cy="53" rx="23" ry="15" fill="${bird.body}"/>
+                    <path d="M31,57 Q49,71 67,55 Q56,63 31,57 Z" fill="${bird.belly}"/>
+                    <circle cx="65" cy="35" r="10.5" fill="${bird.head}"/>
+                    ${beakSVG}
+                    ${extras}
+                    <g class="bird-wing">
+                        <path d="M27,50 Q46,41 61,51 Q47,62 27,55 Z" fill="${bird.wing}"/>
+                    </g>
+                    <circle cx="68.5" cy="33" r="2.4" fill="#0f172a"/>
+                    <circle cx="69.2" cy="32.4" r="0.85" fill="#ffffff"/>
+                </svg>
+            `;
+        }
+
+        /* --- F. ZANGVOGELS, SPECHTEN, IJSVOGEL, DUIF & ZWALUW --- */
+        function renderSongbirdSVG(bird) {
+            let beakPath = `<polygon points="75,34 91,38 75,42" fill="${bird.beak}"/>`;
+            if (bird.beakType === 'dagger') beakPath = `<polygon points="74,33 98,38 74,42" fill="${bird.beak}"/>`;
+            if (bird.beakType === 'heavy') beakPath = `<polygon points="73,31 91,38 73,44" fill="${bird.beak}"/>`;
+
+            let tailSVG = `<polygon points="24,52 6,44 10,58" fill="${bird.wing}"/>`;
+            if (bird.shortTail) tailSVG = `<polygon points="26,52 15,47 17,57" fill="${bird.wing}"/>`;
+            if (bird.mediumLongTail) tailSVG = `<polygon points="24,51 -1,44 2,57 24,58" fill="${bird.wing}"/>`;
+            if (bird.longTail) tailSVG = `<polygon points="24,52 -8,41 -3,53 24,58" fill="${bird.wing}"/>`;
+            if (bird.forkedTail) tailSVG = `<polygon points="24,52 -6,38 10,53 -6,66" fill="${bird.wing}"/>`;
+            if (bird.cockedTail) tailSVG = `<polygon points="26,50 14,29 23,30 31,52" fill="${bird.wing}"/>`;
+
+            let extras = '';
+            if (bird.cap) extras += `<path d="M53.5,34.5 A11.5,11.5 0 0,1 74.5,34.5 Z" fill="${bird.cap}"/>`;
+            if (bird.goldCrown) extras += `<ellipse cx="65" cy="27" rx="7.5" ry="3" fill="#facc15" stroke="#0f172a" stroke-width="1.3"/>`;
+            if (bird.redCrown) extras += `<ellipse cx="62" cy="27" rx="6" ry="3" fill="#dc2626"/>`;
+            if (bird.cheek) extras += `<circle cx="63" cy="38" r="5.2" fill="${bird.cheek}"/>`;
+            if (bird.eyeStripe) extras += `<line x1="55" y1="35" x2="74" y2="35" stroke="${bird.eyeStripe}" stroke-width="2.7"/>`;
+            if (bird.redFace) extras += `<circle cx="70" cy="37" r="5.5" fill="#dc2626"/>`;
+            if (bird.mustache) extras += `<path d="M68,40 L61,46" stroke="${bird.mustache}" stroke-width="3" stroke-linecap="round"/>`;
+            if (bird.neckPatch) extras += `<ellipse cx="56" cy="45" rx="4.5" ry="3.2" fill="${bird.neckPatch}"/>`;
+            if (bird.breastPatch) extras += `<ellipse cx="63" cy="54" rx="9" ry="10" fill="${bird.breastPatch}"/>`;
+            if (bird.bib) extras += `<path d="M62,43 L62,67" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>`;
+            if (bird.redVent) extras += `<circle cx="28" cy="64" r="4.5" fill="#dc2626"/>`;
+            if (bird.bellySpots) {
+                extras += `<circle cx="52" cy="56" r="1.8" fill="#451a03"/><circle cx="58" cy="60" r="1.8" fill="#451a03"/><circle cx="48" cy="62" r="1.8" fill="#451a03"/><circle cx="61" cy="53" r="1.7" fill="#451a03"/>`;
+            }
+            if (bird.starlingSpeckles) {
+                extras += `
+                    <circle cx="48" cy="47" r="1.3" fill="#ffffff"/><circle cx="55" cy="49" r="1.4" fill="#fef08a"/>
+                    <circle cx="62" cy="52" r="1.4" fill="#ffffff"/><circle cx="52" cy="56" r="1.4" fill="#ffffff"/>
+                    <circle cx="60" cy="59" r="1.4" fill="#fef08a"/><circle cx="45" cy="60" r="1.3" fill="#ffffff"/>
+                `;
+            }
+
+            let wingExtras = '';
+            if (bird.wingBar) wingExtras += `<line x1="34" y1="52" x2="54" y2="52" stroke="${bird.wingBar}" stroke-width="3" stroke-linecap="round"/>`;
+            if (bird.wingYellow) wingExtras += `<path d="M31,54 Q45,58 56,53" stroke="#facc15" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+            if (bird.wingPatch) wingExtras += `<ellipse cx="44" cy="53" rx="8" ry="4.5" fill="${bird.wingPatch}"/>`;
+            if (bird.wingBlue) wingExtras += `<rect x="42" y="48" width="9" height="6" rx="2" fill="#38bdf8"/>`;
+            if (bird.starlingSpeckles) {
+                wingExtras += `<circle cx="38" cy="50" r="1.2" fill="#fef08a"/><circle cx="46" cy="49" r="1.2" fill="#ffffff"/><circle cx="44" cy="55" r="1.2" fill="#fef08a"/>`;
+            }
+
+            const eyeColor = bird.paleEye ? '#e2e8f0' : '#0f172a';
+            const eyeRing = bird.eyeRing ? `stroke="${bird.eyeRing}" stroke-width="2.1"` : '';
+
+            return `
+                <svg viewBox="0 0 110 95" width="100%" height="100%" style="overflow:visible;">
+                    <g stroke="#334155" stroke-width="2.4" stroke-linecap="round">
+                        <line x1="46" y1="68" x2="43" y2="81"/><line x1="38" y1="81" x2="49" y2="81"/>
+                        <line x1="54" y1="68" x2="56" y2="81"/><line x1="51" y1="81" x2="62" y2="81"/>
+                    </g>
+                    ${tailSVG}
+                    <ellipse cx="48" cy="54" rx="23" ry="16" fill="${bird.body}"/>
+                    <path d="M31,58 Q49,73 67,56 Q56,64 31,58 Z" fill="${bird.belly}"/>
+                    <circle cx="64" cy="36" r="11.5" fill="${bird.head}"/>
+                    ${beakPath}
+                    ${extras}
+                    <g class="bird-wing">
+                        <path d="M27,50 Q46,41 61,52 Q47,63 27,55 Z" fill="${bird.wing}"/>
+                        ${wingExtras}
+                    </g>
+                    <circle cx="68" cy="34" r="2.7" fill="${eyeColor}" ${eyeRing}/>
+                    <circle cx="68.8" cy="33.3" r="0.95" fill="#ffffff"/>
+                </svg>
+            `;
+        }
+
+        /* =========================================================================
+           5. SPELSTATUS, AANVLIEGEN, LANDING & 3.0 SECONDEN AFTELRING
+           ========================================================================= */
+        const GAME_CONFIG = {
+            totalBirds: 10,
+            reactionMs: 3000,   // Exact 3,0 seconden na landing
+            flightMs: 1100,     // Aanvliegtijd
+            minWaitMs: 850,
+            maxWaitMs: 2100,
+            quizUnlockMs: 600   // 600ms vertraging tegen per-ongeluk-klikken
+        };
+
+        let state = {
+            isPlaying: false,
+            spottedCount: 0,
+            correctCount: 0,
+            missedCount: 0,
+            reactionTimes: [],
+            history: [],
+            usedIds: new Set(),
+            currentBird: null,
+            currentSpot: null,
+            landedAt: 0,
+            birdActive: false,
+            birdLanded: false,
+            spawnTimer: null,
+            countdownTimer: null,
+            unlockTimer: null,
+            flightRaf: null
+        };
+
+        function clearAllTimers() {
+            if (state.spawnTimer) clearTimeout(state.spawnTimer);
+            if (state.countdownTimer) clearInterval(state.countdownTimer);
+            if (state.unlockTimer) clearTimeout(state.unlockTimer);
+            if (state.flightRaf) cancelAnimationFrame(state.flightRaf);
+        }
+
+        function startGame() {
+            clearAllTimers();
+            initAudio();
+
+            state = {
+                isPlaying: true,
+                spottedCount: 0,
+                correctCount: 0,
+                missedCount: 0,
+                reactionTimes: [],
+                history: [],
+                usedIds: new Set(),
+                currentBird: null,
+                currentSpot: null,
+                landedAt: 0,
+                birdActive: false,
+                birdLanded: false,
+                spawnTimer: null,
+                countdownTimer: null,
+                unlockTimer: null,
+                flightRaf: null
+            };
+
+            document.getElementById('start-modal').classList.add('hidden');
+            document.getElementById('quiz-modal').classList.add('hidden');
+            document.getElementById('end-modal').classList.add('hidden');
+            document.getElementById('toast-msg').classList.add('hidden');
+            document.getElementById('hud-bar').classList.remove('hidden');
+            document.getElementById('bottom-bar').classList.remove('hidden');
+            document.getElementById('bird-layer').innerHTML = '';
+
+            updateHUD();
+            scheduleNextBird(true);
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-progress').textContent = state.spottedCount;
+            document.getElementById('hud-score').textContent = state.correctCount;
+        }
+
+        function setStatus(text) {
+            document.getElementById('bottom-bar').textContent = text;
+        }
+
+        function showToast(text) {
+            const el = document.getElementById('toast-msg');
+            el.textContent = text;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 1800);
+        }
+
+        function scheduleNextBird(isFirst = false) {
+            if (!state.isPlaying) return;
+            setStatus(isFirst ? 'Turend door je verrekijker...' : 'Speur de bomen, stenen, rietkraag & het meer af...');
+            const delay = isFirst
+                ? 700
+                : Math.floor(Math.random() * (GAME_CONFIG.maxWaitMs - GAME_CONFIG.minWaitMs)) + GAME_CONFIG.minWaitMs;
+            state.spawnTimer = setTimeout(spawnBird, delay);
+        }
+
+        function spawnBird() {
+            if (!state.isPlaying) return;
+
+            let pool = BIRDS_DB.filter(b => !state.usedIds.has(b.id));
+            if (pool.length === 0) {
+                state.usedIds.clear();
+                pool = BIRDS_DB;
+            }
+            const bird = pool[Math.floor(Math.random() * pool.length)];
+            state.usedIds.add(bird.id);
+
+            let spots = LANDING_SPOTS.filter(s => s.habitat === bird.habitat);
+            if (spots.length === 0) spots = LANDING_SPOTS;
+            const spot = spots[Math.floor(Math.random() * spots.length)];
+            const targetPos = viewBoxToScreenPercent(spot.vx, spot.vy);
+
+            state.currentBird = bird;
+            state.currentSpot = { ...spot, x: targetPos.x, y: targetPos.y };
+            state.birdActive = true;
+            state.birdLanded = false;
+
+            const fromLeft = Math.random() < 0.5;
+            const startX = fromLeft ? -12 : 112;
+            const startY = 8 + Math.random() * 20;
+            const ctrlX = (startX + targetPos.x) / 2;
+            const ctrlY = Math.min(startY, targetPos.y) - 16;
+
+            const layer = document.getElementById('bird-layer');
+            layer.innerHTML = `
+                <button id="active-bird-btn" type="button" class="is-flying" aria-label="Tik op de vogel">
+                    <div id="bird-visual" style="width:82px; height:72px; transform: scaleX(${fromLeft ? 1 : -1});">
+                        ${generateBirdSVG(bird)}
+                    </div>
+                </button>
+            `;
+
+            const btn = document.getElementById('active-bird-btn');
+            btn.style.left = `${startX}%`;
+            btn.style.top = `${startY}%`;
+            btn.addEventListener('pointerdown', handleBirdClick);
+
+            playBirdCall(bird.anatomy);
+            setStatus('Een vogel komt aangevlogen... klik snel!');
+
+            const flightStart = performance.now();
+            function animateFlight(now) {
+                if (!state.birdActive) return;
+                const t = Math.min(1, (now - flightStart) / GAME_CONFIG.flightMs);
+                const ease = 1 - Math.pow(1 - t, 3);
+                const oneMinus = 1 - ease;
+                const curX = oneMinus * oneMinus * startX + 2 * oneMinus * ease * ctrlX + ease * ease * targetPos.x;
+                const curY = oneMinus * oneMinus * startY + 2 * oneMinus * ease * ctrlY + ease * ease * targetPos.y;
+
+                btn.style.left = `${curX}%`;
+                btn.style.top = `${curY}%`;
+
+                if (t < 1) {
+                    state.flightRaf = requestAnimationFrame(animateFlight);
+                } else {
+                    onBirdLanded(btn);
+                }
+            }
+            state.flightRaf = requestAnimationFrame(animateFlight);
+        }
+
+        function onBirdLanded(btn) {
+            if (!state.birdActive) return;
+            state.birdLanded = true;
+            state.landedAt = performance.now();
+            btn.classList.remove('is-flying');
+
+            const circumference = 2 * Math.PI * 46;
+            const ringHTML = `
+                <svg class="timer-ring-svg" viewBox="0 0 104 104">
+                    <circle cx="52" cy="52" r="46" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="5"/>
+                    <circle id="countdown-circle" cx="52" cy="52" r="46" fill="none" stroke="#22c55e" stroke-width="5"
+                        stroke-dasharray="${circumference}" stroke-dashoffset="0" stroke-linecap="round"/>
+                </svg>
+                <span id="countdown-text" class="timer-badge">3.0s</span>
+            `;
+            btn.insertAdjacentHTML('beforeend', ringHTML);
+            setStatus('GELAND! Tik nu binnen 3,0 seconden op de vogel!');
+
+            state.countdownTimer = setInterval(() => {
+                if (!state.birdActive) {
+                    clearInterval(state.countdownTimer);
+                    return;
+                }
+                const elapsed = performance.now() - state.landedAt;
+                const remaining = Math.max(0, GAME_CONFIG.reactionMs - elapsed);
+                const ratio = remaining / GAME_CONFIG.reactionMs;
+
+                const circle = document.getElementById('countdown-circle');
+                const txt = document.getElementById('countdown-text');
+                if (circle) {
+                    circle.style.strokeDashoffset = `${circumference * (1 - ratio)}`;
+                    if (ratio < 0.35) {
+                        circle.style.stroke = '#ef4444';
+                    } else if (ratio < 0.7) {
+                        circle.style.stroke = '#facc15';
+                    }
+                }
+                if (txt) {
+                    txt.textContent = `${(remaining / 1000).toFixed(1)}s`;
+                }
+
+                if (remaining <= 0) {
+                    handleBirdFlyAway();
+                }
+            }, 40);
+        }
+
+        function handleBirdFlyAway() {
+            clearAllTimers();
+            state.birdActive = false;
+            state.missedCount++;
+            playError();
+
+            const btn = document.getElementById('active-bird-btn');
+            if (btn) {
+                btn.classList.add('is-flying');
+                btn.style.transition = 'top 0.55s ease-in, opacity 0.55s ease-in';
+                btn.style.top = '-15%';
+                btn.style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('bird-layer').innerHTML = '';
+                }, 550);
+            } else {
+                document.getElementById('bird-layer').innerHTML = '';
+            }
+
+            showToast(`Te laat! De ${state.currentBird.name} is weggevlogen!`);
+            scheduleNextBird(false);
+        }
+
+        function handleBirdClick(e) {
+            if (e) e.preventDefault();
+            if (!state.birdActive) return;
+
+            const reactionSec = state.birdLanded
+                ? Math.max(0.12, (performance.now() - state.landedAt) / 1000)
+                : 0.25;
+
+            clearAllTimers();
+            state.birdActive = false;
+            state.spottedCount++;
+            state.reactionTimes.push(reactionSec);
+            updateHUD();
+
+            document.getElementById('bird-layer').innerHTML = '';
+            openQuizModal(state.currentBird, reactionSec);
+        }
+
+        /* =========================================================================
+           6. MEERKEUZEQUIZ (MET 600ms VERTRAGING) & EINDSCORE
+           ========================================================================= */
+        function openQuizModal(bird, reactionSec) {
+            document.getElementById('quiz-react-time').textContent = reactionSec.toFixed(2);
+            document.getElementById('quiz-bird-preview').innerHTML = generateBirdSVG(bird);
+            document.getElementById('quiz-bird-hint').textContent = `Kenmerk: ${bird.hint}`;
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('btn-next-round').classList.add('hidden');
+
+            const choices = [bird];
+            const similarBirds = (bird.similar || [])
+                .map(id => BIRDS_DB.find(b => b.id === id))
+                .filter(Boolean);
+
+            for (const sb of similarBirds) {
+                if (choices.length < 4 && !choices.some(c => c.id === sb.id)) {
+                    choices.push(sb);
+                }
+            }
+            while (choices.length < 4) {
+                const rand = BIRDS_DB[Math.floor(Math.random() * BIRDS_DB.length)];
+                if (!choices.some(c => c.id === rand.id)) {
+                    choices.push(rand);
+                }
+            }
+
+            for (let i = choices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [choices[i], choices[j]] = [choices[j], choices[i]];
+            }
+
+            const optionsEl = document.getElementById('quiz-options');
+            optionsEl.innerHTML = '';
+            optionsEl.classList.add('options-locked');
+
+            choices.forEach(choice => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'option-btn';
+                btn.disabled = true;
+                btn.textContent = choice.name;
+                btn.onclick = () => submitAnswer(choice, bird, btn, reactionSec);
+                optionsEl.appendChild(btn);
+            });
+
+            document.getElementById('quiz-modal').classList.remove('hidden');
+
+            // 600ms anti-per-ongeluk-klikken vergrendeling
+            if (state.unlockTimer) clearTimeout(state.unlockTimer);
+            state.unlockTimer = setTimeout(() => {
+                optionsEl.classList.remove('options-locked');
+                optionsEl.querySelectorAll('.option-btn').forEach(btn => {
+                    btn.disabled = false;
+                });
+            }, GAME_CONFIG.quizUnlockMs);
+        }
+
+        function submitAnswer(chosenBird, correctBird, clickedBtn, reactionSec) {
+            const allBtns = document.querySelectorAll('#quiz-options .option-btn');
+            allBtns.forEach(b => {
+                b.disabled = true;
+                if (b.textContent === correctBird.name) {
+                    b.classList.add('correct');
+                }
+            });
+
+            const isCorrect = chosenBird.id === correctBird.id;
+            if (isCorrect) {
+                state.correctCount++;
+                playSuccess();
+            } else {
+                clickedBtn.classList.add('wrong');
+                playError();
+            }
+
+            updateHUD();
+            state.history.push({
+                bird: correctBird,
+                guessedName: chosenBird.name,
+                isCorrect,
+                reactionTime: reactionSec
+            });
+
+            const fbTitle = document.getElementById('feedback-title');
+            fbTitle.textContent = isCorrect
+                ? `✅ Goed geraden! Het is een ${correctBird.name}.`
+                : `❌ Helaas! Dit was een ${correctBird.name}.`;
+            fbTitle.style.color = isCorrect ? '#059669' : '#dc2626';
+
+            document.getElementById('feedback-fact').textContent = `💡 Weetje: ${correctBird.fact}`;
+            document.getElementById('quiz-feedback').classList.remove('hidden');
+
+            const nextBtn = document.getElementById('btn-next-round');
+            nextBtn.textContent = state.spottedCount >= GAME_CONFIG.totalBirds
+                ? 'Bekijk Eindscore 🏆'
+                : 'Volgende vogel →';
+            nextBtn.classList.remove('hidden');
+        }
+
+        function nextRound() {
+            document.getElementById('quiz-modal').classList.add('hidden');
+            if (state.spottedCount >= GAME_CONFIG.totalBirds) {
+                showEndScreen();
+            } else {
+                scheduleNextBird(false);
+            }
+        }
+
+        function showEndScreen() {
+            state.isPlaying = false;
+            clearAllTimers();
+            document.getElementById('hud-bar').classList.add('hidden');
+            document.getElementById('bottom-bar').classList.add('hidden');
+
+            const score = state.correctCount;
+            const avgTime = state.reactionTimes.length
+                ? (state.reactionTimes.reduce((a, b) => a + b, 0) / state.reactionTimes.length).toFixed(2)
+                : '0.00';
+
+            let rank = 'Beginnende Tuinvogelaar 🌱';
+            let desc = 'Goed begin! Blijf oefenen met de snavels en silhouetten.';
+            if (score >= 9) {
+                rank = 'Meester-Ornitholoog 🦅';
+                desc = 'Fenomenaal! Jij herkent vrijwel elke Nederlandse vogel in een oogwenk.';
+            } else if (score >= 7) {
+                rank = 'Ervaren Boswachter 🌲';
+                desc = 'Knap gedaan! Je hebt een scherp oog voor onze Nederlandse natuur.';
+            } else if (score >= 5) {
+                rank = 'Enthousiaste Vogelspotter 🔭';
+                desc = 'Netjes! Je kent al veel bekende Nederlandse soorten.';
+            }
+
+            document.getElementById('end-rank-title').textContent = rank;
+            document.getElementById('end-rank-desc').textContent = desc;
+            document.getElementById('end-score-val').textContent = `${score}/${GAME_CONFIG.totalBirds}`;
+            document.getElementById('end-avg-time').textContent = `${avgTime}s`;
+            document.getElementById('end-missed-val').textContent = state.missedCount;
+
+            const listEl = document.getElementById('end-history-list');
+            listEl.innerHTML = '';
+            state.history.forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = `history-item ${item.isCorrect ? 'ok' : 'bad'}`;
+                row.innerHTML = `
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span style="font-weight:800; color:#64748b;">${idx + 1}.</span>
+                        <div style="width:38px; height:34px; flex-shrink:0;">${generateBirdSVG(item.bird)}</div>
+                        <div>
+                            <div style="font-weight:700; color:#0f172a;">${item.bird.name}</div>
+                            <div style="font-size:11px; color:${item.isCorrect ? '#059669' : '#dc2626'};">
+                                ${item.isCorrect ? `Gevangen in ${item.reactionTime.toFixed(2)}s` : `Jouw keuze: ${item.guessedName}`}
+                            </div>
+                        </div>
+                    </div>
+                    <span>${item.isCorrect ? '✅' : '❌'}</span>
+                `;
+                listEl.appendChild(row);
+            });
+
+            document.getElementById('end-modal').classList.remove('hidden');
+        }
+
+        window.addEventListener('resize', () => {
+            if (state.birdActive && state.currentSpot && state.birdLanded) {
+                const pos = viewBoxToScreenPercent(state.currentSpot.vx, state.currentSpot.vy);
+                const btn = document.getElementById('active-bird-btn');
+                if (btn) {
+                    btn.style.left = `${pos.x}%`;
+                    btn.style.top = `${pos.y}%`;
+                }
+            }
+        });
+    </script>
+</body>
+</html>
